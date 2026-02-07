@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PF Challan Extractor (with CSV/XLSX export)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{--bg:#0f1221;--card:#161a31;--muted:#8b93b0;--text:#e8eaf5;--a1:#8a5cff;--a2:#22d3ee}
+    *{box-sizing:border-box} body{margin:0;font-family:ui-sans-serif,system-ui;background:var(--bg);color:var(--text)}
+    header{padding:28px 16px 8px;text-align:center} h1{margin:0 0 6px;font-size:clamp(22px,3vw,36px)}
+    .wrap{max-width:1180px;margin:18px auto;padding:0 16px 48px}
+    .card{background:#131735;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:16px}
+    .controls{display:flex;gap:12px;flex-wrap:wrap}
+    input[type=file]{flex:1;padding:10px;border-radius:12px;background:#0f1430;border:1px dashed rgba(255,255,255,.18);color:var(--muted)}
+    button{padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.15);cursor:pointer;font-weight:700;background:linear-gradient(135deg,var(--a1),var(--a2));color:#0b1022}
+    button.secondary{background:#0f1430;color:var(--text)}
+    .kpis{display:grid;grid-template-columns:repeat(3,minmax(200px,1fr));gap:12px;margin-top:12px}
+    .kpi{background:#0f1430;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px}
+    .kpi .label{color:var(--muted);font-size:12px}.kpi .value{font-size:22px;font-weight:800;margin-top:6px}
+    .status{font-size:13px;color:var(--muted);margin:10px 2px}
+    table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+    th,td{border-bottom:1px solid rgba(255,255,255,.08);padding:8px 10px;vertical-align:top}
+    th{background:#111630;position:sticky;top:0;text-align:left}.right{text-align:right}
+    .pill{padding:2px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-size:12px}
+    .good{background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.35)}
+    .bad{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.35)}
+    .muted{color:var(--muted)} #debug{white-space:pre-wrap;font-size:12px;color:#ffd7ae;background:#1a1320;padding:8px;border-radius:8px;display:none;margin-top:10px}
+    .warn{margin-top:10px;padding:10px;border:1px solid rgba(255,255,255,.2);border-radius:10px;background:#2a1f28}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PF Challan Extractor</h1>
+    <div class="muted">Client-side parsing of system-generated PF challans. No upload.</div>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="controls">
+        <input id="files" type="file" accept="application/pdf" multiple />
+        <button id="extract">Extract</button>
+        <button id="reset" class="secondary">Reset</button>
+        <button id="exportCsv" class="secondary">Export CSV</button>
+        <button id="exportXlsx" class="secondary">Export Excel</button>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="label">No. of Challans</div><div class="value" id="kCount">0</div></div>
+        <div class="kpi"><div class="label">Cumulative Total Amount (₹)</div><div class="value" id="kSum">0</div></div>
+        <div class="kpi"><div class="label">Paid after 15th (following month)</div><div class="value" id="kLate">0</div></div>
+      </div>
+
+      <div class="status" id="status">idle</div>
+
+      <div style="max-height:520px;overflow:auto;margin-top:10px">
+        <table id="tbl">
+          <thead><tr><th>File</th><th>TRRN No</th><th>Challan Status</th><th>Establishment ID</th><th>Establishment Name</th><th class="right">Total Amount (₹)</th><th class="right">Account-1 (₹)</th><th class="right">Account-2 (₹)</th><th class="right">Account-10 (₹)</th><th class="right">Account-21 (₹)</th><th class="right">Account-22 (₹)</th><th>CRN</th><th>Payment Date</th><th>Payment Confirmation Date</th><th>Wage Month</th><th>After 15th?</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <details style="margin-top:10px"><summary>Show debug logs</summary><div id="debug"></div></details>
+      <div id="scanWarn" class="warn" style="display:none"></div>
+    </div>
+  </div>
+
+  <script id="pdfjs-cdn" src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window._pdfjs_cdn_failed=true"></script>
+  <script>(function ensurePDFJS(){function setWorker(src){ try{ pdfjsLib.GlobalWorkerOptions.workerSrc = src; }catch(e){} }function onReady(){if (window.pdfjsLib) {if (document.getElementById('pdfjs-cdn') && !window._pdfjs_cdn_failed) {setWorker('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js');} else if (window._pdfjs_jsdelivr_ok) {setWorker('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js');} else {setWorker('pdf.worker.min.js');}} else {var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';s.onload=function(){ window._pdfjs_jsdelivr_ok=true; setWorker('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'); };s.onerror=function(){ alert('PDF.js could not be loaded. Put pdf.min.js & pdf.worker.min.js next to this HTML.'); };document.head.appendChild(s);}}if (document.readyState === 'complete' || document.readyState === 'interactive') onReady();else document.addEventListener('DOMContentLoaded', onReady);})();</script>
+  <script id="xlsx-cdn" src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" onerror="window._xlsx_cdn_failed=true"></script>
+  <script>(function ensureXLSX(){function onReady(){if (window.XLSX) return;var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.20.2/xlsx.full.min.js';s.onload=function(){ window._xlsx_ok=true; };s.onerror=function(){var l=document.createElement('script');l.src='xlsx.full.min.js';l.onerror=function(){ console.warn('SheetJS not available; Excel export will be disabled until you add xlsx.full.min.js'); };document.head.appendChild(l);};document.head.appendChild(s);}if (document.readyState === 'complete' || document.readyState === 'interactive') onReady();else document.addEventListener('DOMContentLoaded', onReady);})();</script>
+  <script>
+    // (tool logic unchanged from provided source)
+    const $ = (id)=>document.getElementById(id);
+    const tbody = document.querySelector('#tbl tbody');
+    const statusEl = $('status'), dbg = $('debug'), scanWarn = $('scanWarn');
+    let RESULTS = [];
+    const MONTHS = {JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
+    const RX = {trrn: /TRRN\s*No\.?\s*:\s*([A-Z0-9-]+)/i,status: /Challan\s*Status\s*:\s*([A-Za-z ]+)/i,estId: /Establish(?:ment)?\s*ID\s*:\s*([A-Z0-9]+)/i,estName: /Establish(?:ment)?\s*Name\s*:\s*([^\n:][^\n]+)/i,wageMonth: /Wage\s*Month\s*:\s*([A-Z]{3}-\d{4})/i,totalAmt: /Total\s*Amount\s*\(Rs\.?\)\s*:\s*([\d,]+(?:\.\d+)?)/i,a1: /Account-?1\s*Amount\s*\(Rs\.?\)\s*:\s*([\d,]+(?:\.\d+)?)/i,a2: /Account-?2\s*Amount\s*\(Rs\.?\)\s*:\s*([\d,]+(?:\.\d+)?)/i,a10:/Account-?10\s*Amount\s*\(Rs\.?\)\s*:\s*([\d,]+(?:\.\d+)?)/i,a21:/Account-?21\s*Amount\s*\(Rs\.?\)\s*:\s*([\d,]+(?:\.\d+)?)/i,a22:/Account-?22\s*Amount\s*\(Rs\.?\)\s*:\s*([\d,]+(?:\.\d+)?)/i,crn: /\bCRN\s*:\s*([A-Z0-9]+)/i,payDate: /Payment\s*Date\s*:\s*(\d{2}-[A-Z]{3}-\d{4}|\d{2}-\d{2}-\d{4})/i,confDate:/Payment\s*Confirmation\s*Date\s*:\s*(\d{2}-[A-Z]{3}-\d{4}|\d{2}-\d{2}-\d{4})/i};
+    const tidy = (s)=> (s||'').replace(/\s+/g,' ').trim();
+    const amt = (s)=> s? parseFloat(s.replace(/,/g,'').trim()) : NaN;
+    function parseWage(mmmyyyy){const m = (mmmyyyy||'').toUpperCase().match(/([A-Z]{3})-(\d{4})/); if(!m) return null; return {y:+m[2], m:MONTHS[m[1]]};}
+    function parseDate(s){if(!s) return null;const a = s.match(/(\d{2})-([A-Z]{3})-(\d{4})/i);if(a) return new Date(Date.UTC(+a[3], (MONTHS[a[2].toUpperCase()]-1), +a[1]));const b = s.match(/(\d{2})-(\d{2})-(\d{4})/);if(b) return new Date(Date.UTC(+b[3], +b[2]-1, +b[1]));return null;}
+    function after15Following(wage, payStr){const wm = parseWage(wage), pd = parseDate(payStr); if(!wm||!pd) return false;let m = wm.m + 1, y = wm.y; if(m>12){m=1;y++}const cutoff = new Date(Date.UTC(y, m-1, 15, 23,59,59));return pd.getTime() > cutoff.getTime() && (pd.getUTCFullYear()===y && (pd.getUTCMonth()+1)===m);}
+    function log(msg){ dbg.style.display='block'; dbg.textContent += msg + "\n"; }
+    async function openPDF(file){if (!window.pdfjsLib) throw new Error('pdfjsLib not loaded');const data = await file.arrayBuffer();try{ return await pdfjsLib.getDocument({data, isEvalSupported:false}).promise; }catch(e){log(`[${file.name}] worker error → retry disableWorker (${e.message})`);return await pdfjsLib.getDocument({data, disableWorker:true, isEvalSupported:false}).promise;}}
+    async function extractText(pdf){let text='', glyphs=0;for(let p=1;p<=pdf.numPages;p++){const page = await pdf.getPage(p);const content = await page.getTextContent({normalizeWhitespace:true});glyphs += content.items.length;text += '\n' + content.items.map(i=>i.str).join('\n');}return {text, glyphs};}
+    async function extractOne(file){const pdf = await openPDF(file);const {text, glyphs} = await extractText(pdf);if(glyphs < 10 || tidy(text).length < 40){ return { file: file.name, _noText:true }; }const flat = text.replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/\n+/g,'\n');const a1 = amt(flat.match(RX.totalAmt)?.[1]);const a2 = amt(flat.match(RX.a1)?.[1]);const a10 = amt(flat.match(RX.a2)?.[1]);const a21 = amt(flat.match(RX.a10)?.[1]);const a22 = amt(flat.match(RX.a21)?.[1]);const totalAmt = [a1, a2, a10, a21, a22].reduce((a,v)=>a+(isFinite(v)?v:0),0);const row = {file: file.name,trrn: tidy(flat.match(RX.trrn)?.[1]),status: tidy(flat.match(RX.status)?.[1]),estId: tidy(flat.match(RX.estId)?.[1]),estName: tidy(flat.match(RX.estName)?.[1]),totalAmt, a1, a2, a10, a21, a22,crn: tidy(flat.match(RX.crn)?.[1]),payDate: tidy(flat.match(RX.payDate)?.[1]),confDate: tidy(flat.match(RX.confDate)?.[1]),wageMonth: tidy(flat.match(RX.wageMonth)?.[1])};row.after15 = after15Following(row.wageMonth, row.payDate);return row;}
+    function addRow(r){const tr=document.createElement('tr');const td=(v,cls)=>{const x=document.createElement('td');x.textContent=v??'';if(cls)x.className=cls;return x};const money=(n)=>isFinite(n)?n.toLocaleString('en-IN',{maximumFractionDigits:2}):'';if(r._noText){tr.innerHTML = `<td>${r.file}</td><td colspan="15" class="muted">No selectable text found (likely scanned/redacted-as-image PDF).</td>`;tbody.appendChild(tr); return;}tr.appendChild(td(r.file));tr.appendChild(td(r.trrn));tr.appendChild(td(r.status));tr.appendChild(td(r.estId));tr.appendChild(td(r.estName));tr.appendChild(td(money(r.totalAmt),'right'));tr.appendChild(td(money(r.a1),'right'));tr.appendChild(td(money(r.a2),'right'));tr.appendChild(td(money(r.a10),'right'));tr.appendChild(td(money(r.a21),'right'));tr.appendChild(td(money(r.a22),'right'));tr.appendChild(td(r.crn));tr.appendChild(td(r.payDate));tr.appendChild(td(r.confDate));tr.appendChild(td(r.wageMonth));const tag=document.createElement('td'); const pill=document.createElement('span');pill.className='pill '+(r.after15?'bad':'good'); pill.textContent=r.after15?'Yes':'No';tag.appendChild(pill); tr.appendChild(tag);tbody.appendChild(tr);}
+    function updateKpis(rows){const parsed = rows.filter(r=>!r._noText);$('kCount').textContent = parsed.length.toString();const sum = parsed.reduce((a,r)=>a+(isFinite(r.totalAmt)?r.totalAmt:0),0);$('kSum').textContent = sum.toLocaleString('en-IN',{maximumFractionDigits:2});const late = parsed.filter(r=>r.after15).length;$('kLate').textContent = late.toString();statusEl.textContent = `${late} no of challans were paid after 15th of the following month.`;const onlyNoText = rows.length>0 && parsed.length===0;scanWarn.style.display = onlyNoText ? 'block' : 'none';if(onlyNoText){scanWarn.innerHTML = `<strong>Heads up:</strong> All selected PDFs have <em>no selectable text</em>. Use the original portal PDF or add OCR.`;}}
+    async function run(){const files = Array.from($('files').files||[]);if(!files.length){ alert('Please select one or more PF challan PDFs.'); return; }statusEl.textContent = 'processing…';dbg.textContent=''; dbg.style.display='none'; scanWarn.style.display='none';tbody.innerHTML=''; $('kCount').textContent='0'; $('kSum').textContent='0'; $('kLate').textContent='0';RESULTS = [];for(const f of files){try{ const r = await extractOne(f); RESULTS.push(r); addRow(r); }catch(err){log(`[${f.name}] ${err.message}`);const tr=document.createElement('tr');tr.innerHTML = `<td>${f.name}</td><td colspan="15" class="muted">Error reading this PDF (${err.message}).</td>`;tbody.appendChild(tr);}}updateKpis(RESULTS);}    
+    const HEADERS = ["File","TRRN No","Challan Status","Establishment ID","Establishment Name","Total Amount (Rs)","Account-1 (Rs)","Account-2 (Rs)","Account-10 (Rs)","Account-21 (Rs)","Account-22 (Rs)","CRN","Payment Date","Payment Confirmation Date","Wage Month","After 15th?"];
+    function toRow(r){if(r._noText){return [r.file,"","","","","","","","","","","","","","","(no text)"];}const f=(n)=> (isFinite(n)? n : "");return [r.file, r.trrn, r.status, r.estId, r.estName,f(r.totalAmt), f(r.a1), f(r.a2), f(r.a10), f(r.a21), f(r.a22),r.crn, r.payDate, r.confDate, r.wageMonth, r.after15 ? "Yes" : "No"];}
+    function exportCSV(){const rows = [HEADERS, ...RESULTS.map(toRow)];const csv = rows.map(r=>r.map(cell=>{const s = (cell===null||cell===undefined) ? "" : String(cell);const needQuote = /[",\n]/.test(s);return needQuote ? `"${s.replace(/"/g,'""')}"` : s;}).join(",")).join("\n");const blob = new Blob([csv], {type:"text/csv;charset=utf-8;"});const url = URL.createObjectURL(blob);const a = document.createElement("a"); a.href=url; a.download="PF_Challans.csv"; a.click();URL.revokeObjectURL(url);} 
+    function exportXLSX(){if(!window.XLSX){ alert("Excel library (SheetJS) not available. Add xlsx.full.min.js next to this HTML if CDNs are blocked."); return; }const aoa = [HEADERS, ...RESULTS.map(toRow)];const wb = XLSX.utils.book_new();const ws = XLSX.utils.aoa_to_sheet(aoa);XLSX.utils.book_append_sheet(wb, ws, "PF Challans");XLSX.writeFile(wb, "PF_Challans.xlsx");}
+    $('extract').addEventListener('click', run);$('files').addEventListener('change', run);$('reset').addEventListener('click', ()=>{$('files').value=''; tbody.innerHTML=''; $('kCount').textContent='0'; $('kSum').textContent='0'; $('kLate').textContent='0';statusEl.textContent='idle'; dbg.textContent=''; dbg.style.display='none'; scanWarn.style.display='none'; RESULTS=[];});$('exportCsv').addEventListener('click', exportCSV);$('exportXlsx').addEventListener('click', exportXLSX);
+  </script>
+</body>
+</html>

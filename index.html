@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Statutory Compliance Toolkit</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">Statutory Compliance Toolkit</div>
+    <nav class="nav">
+      <button class="nav-btn active" data-tool="pf-payment">PF Payment Challan</button>
+      <button class="nav-btn" data-tool="pf-ecr">PF ECR Copy Analysis</button>
+      <button class="nav-btn" data-tool="esic">ESIC Challan Analysis</button>
+      <button class="nav-btn" data-tool="tds">TDS Challan Analysis</button>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <section class="tool-panel active" id="panel-pf-payment">
+      <iframe class="tool-frame" id="frame-pf-payment" src="tool-pf-payment.html" title="PF Payment Challan"></iframe>
+    </section>
+    <section class="tool-panel" id="panel-pf-ecr">
+      <iframe class="tool-frame" id="frame-pf-ecr" src="tool-pf-ecr.html" title="PF ECR Copy Analysis"></iframe>
+    </section>
+    <section class="tool-panel" id="panel-esic">
+      <iframe class="tool-frame" id="frame-esic" src="tool-esic.html" title="ESIC Challan Analysis"></iframe>
+    </section>
+    <section class="tool-panel" id="panel-tds">
+      <iframe class="tool-frame" id="frame-tds" src="tool-tds.html" title="TDS Challan Analysis"></iframe>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
